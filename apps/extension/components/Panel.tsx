@@ -21,7 +21,7 @@ const AMAZON_ORDERS_URL = "https://www.amazon.com/gp/css/order-history?ref=subst
 interface PanelProps {
   /** Storybook seeds — production mounts with the defaults. */
   initialMode?: "year" | "range";
-  initialYear?: 2026 | 2025;
+  initialYear?: number;
   initialRangeOpen?: boolean;
   /** Seed the calendar with a picked range (for stories). */
   initialRange?: DateRange;
@@ -35,6 +35,7 @@ interface PanelProps {
   initialSubtotalCents?: number;
   initialSummary?: ExportSummary;
   initialError?: string;
+  initialCoffeeCount?: number;
   /** Seed the Help overlay open + its disclosures (stories). */
   initialHelpOpen?: boolean;
   initialReqOpen?: boolean;
@@ -52,7 +53,7 @@ interface PanelProps {
  */
 export default function Panel({
   initialMode = "year",
-  initialYear = 2026,
+  initialYear = new Date().getFullYear(),
   initialRangeOpen = false,
   initialRange,
   initialView = "home",
@@ -63,6 +64,7 @@ export default function Panel({
   initialSubtotalCents = 0,
   initialSummary,
   initialError = "",
+  initialCoffeeCount,
   initialHelpOpen = false,
   initialReqOpen = false,
   initialBugOpen = false,
@@ -71,7 +73,7 @@ export default function Panel({
 }: PanelProps) {
   const [helpOpen, setHelpOpen] = useState(initialHelpOpen);
   const [mode, setMode] = useState<"year" | "range">(initialMode);
-  const [year, setYear] = useState<2026 | 2025>(initialYear);
+  const [year, setYear] = useState(initialYear);
   const [rangeOpen, setRangeOpen] = useState(initialRangeOpen);
   // The custom-range endpoints, as react-day-picker's DateRange. The calendar
   // owns the pick logic; picking flips `mode` to "range".
@@ -89,6 +91,7 @@ export default function Panel({
     initialSubtotalCents,
     initialSummary,
     initialError,
+    initialCoffeeCount,
   });
 
   // Year mode is always a valid period; a custom range needs both ends.
@@ -104,7 +107,7 @@ export default function Panel({
     setMode("range");
   }
 
-  function selectYear(next: 2026 | 2025) {
+  function selectYear(next: number) {
     setYear(next);
     setMode("year");
   }
@@ -172,6 +175,9 @@ export default function Panel({
           errorCount={scan.done.errorCount}
           partial={scan.done.partial}
           botCheckUrl={scan.done.botCheckUrl}
+          coffeeCount={scan.coffeeCount}
+          onDismissCoffee={scan.dismissCoffee}
+          onCoffeeClick={scan.openCoffee}
           onReset={scan.reset}
           onShowInFolder={showDownloads}
         />

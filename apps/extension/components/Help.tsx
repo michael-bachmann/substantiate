@@ -7,7 +7,6 @@ import {
   FaqItem,
   FAQS,
   CheckIcon,
-  CoffeeIcon,
   StorefrontIcon,
   AlertTriangleIcon,
   ExternalLinkIcon,
@@ -15,6 +14,7 @@ import {
   submitWeb3Forms,
   type Web3FormsPayload,
 } from "@substantiate/ui";
+import { CoffeeCard } from "@/components/CoffeeCard";
 
 // Displayed in the About footer. Kept as a local constant, not read from the
 // manifest — keep in sync with the manifest version by hand for now.
@@ -58,23 +58,7 @@ export function Help({ onClose, initialReqOpen, initialBugOpen, submit }: HelpPr
       {/* Scrolling body */}
       <div className="flex-1 overflow-auto p-4">
         {/* Coffee card */}
-        <div className="rounded-[13px] border border-dashed border-dash bg-paper2 p-[15px]">
-          <div className="font-serif text-[21px] leading-[1.1]">Enjoying substantiate?</div>
-          <div className="mt-[5px] text-[12.5px] leading-[1.5] text-ink2">
-            It&rsquo;s free and ad-free. A coffee keeps it maintained.
-          </div>
-          {/* One-off espresso-dark button (not terracotta) — a local styled
-              anchor rather than a speculative shared Button variant. */}
-          <a
-            href={LINKS.buymeacoffee}
-            target="_blank"
-            rel="noopener"
-            className="mt-[13px] box-border flex w-full items-center justify-center gap-[9px] rounded-button bg-espresso px-3 py-3 text-[13.5px] font-bold text-paper2 no-underline transition hover:bg-[#1f1b16]"
-          >
-            <CoffeeIcon size={16} />
-            Buy me a coffee &middot; $3
-          </a>
-        </div>
+        <CoffeeCard sub="It’s free and ad-free. A coffee keeps it maintained." />
 
         {/* Frequently asked */}
         <Eyebrow className="mt-[22px] mb-1">Frequently asked</Eyebrow>

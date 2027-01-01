@@ -1,4 +1,5 @@
 import { Button, Eyebrow, ReceiptCard, ReceiptRow, Stamp, FileCheckIcon } from "@substantiate/ui";
+import { CoffeeCard } from "@/components/CoffeeCard";
 import type { SavedRow } from "@/lib/scan";
 
 export interface DoneProps {
@@ -22,6 +23,10 @@ export interface DoneProps {
   partial: boolean;
   /** Amazon's bot check stopped the walk but it still saved some: where to clear it. */
   botCheckUrl?: string;
+  /** Lifetime saved receipts to show in the donation ask (null hides it). */
+  coffeeCount: number | null;
+  onDismissCoffee: () => void;
+  onCoffeeClick: () => void;
   onReset: () => void;
   onShowInFolder: () => void;
 }
@@ -43,6 +48,9 @@ export function Done({
   errorCount,
   partial,
   botCheckUrl,
+  coffeeCount,
+  onDismissCoffee,
+  onCoffeeClick,
   onReset,
   onShowInFolder,
 }: DoneProps) {
@@ -172,6 +180,21 @@ export function Done({
           claims for you.
         </span>
       </div>
+
+      {coffeeCount !== null && (
+        <div className="mt-[14px]">
+          <CoffeeCard
+            sub={
+              <>
+                substantiate has saved <b className="text-ink">{coffeeCount}</b> receipts for you so
+                far &mdash; all free and ad-free.
+              </>
+            }
+            onDismiss={onDismissCoffee}
+            onCoffeeClick={onCoffeeClick}
+          />
+        </div>
+      )}
 
       <div className="mt-auto flex flex-col gap-[9px] pt-4">
         <Button variant="primary" block icon="folder" onClick={onShowInFolder}>
