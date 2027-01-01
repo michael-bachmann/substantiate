@@ -20,6 +20,8 @@ export interface DoneProps {
   errorCount: number;
   /** The walk signed out mid-way but still saved some — offer a re-run. */
   partial: boolean;
+  /** Amazon's bot check stopped the walk but it still saved some: where to clear it. */
+  botCheckUrl?: string;
   onReset: () => void;
   onShowInFolder: () => void;
 }
@@ -40,6 +42,7 @@ export function Done({
   skippedAlreadySaved,
   errorCount,
   partial,
+  botCheckUrl,
   onReset,
   onShowInFolder,
 }: DoneProps) {
@@ -129,6 +132,21 @@ export function Done({
           </span>
           <span className="text-[12px] leading-[1.5] text-ink2">
             Amazon signed you out before we finished &mdash; re-run to save the rest.
+          </span>
+        </div>
+      )}
+
+      {botCheckUrl && (
+        <div className="mt-[14px] flex items-start gap-[9px] rounded-control border border-rule bg-paper2 px-3 py-[11px]">
+          <span className="mt-[2px] flex-none font-mono text-[9.5px] font-medium tracking-[0.1em] text-terra">
+            NOTE
+          </span>
+          <span className="text-[12px] leading-[1.5] text-ink2">
+            Amazon paused to check you&rsquo;re not a bot before we finished.{" "}
+            <a href={botCheckUrl} target="_blank" rel="noreferrer" className="underline">
+              Complete its check
+            </a>
+            , then re-run to save the rest.
           </span>
         </div>
       )}

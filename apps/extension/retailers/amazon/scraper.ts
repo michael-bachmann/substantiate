@@ -17,28 +17,29 @@ export interface RawTransaction {
 // ---------------------------------------------------------------------------
 
 const MONTHS: Record<string, string> = {
-  January: "01",
-  February: "02",
-  March: "03",
-  April: "04",
-  May: "05",
-  June: "06",
-  July: "07",
-  August: "08",
-  September: "09",
-  October: "10",
-  November: "11",
-  December: "12",
+  jan: "01",
+  feb: "02",
+  mar: "03",
+  apr: "04",
+  may: "05",
+  jun: "06",
+  jul: "07",
+  aug: "08",
+  sep: "09",
+  oct: "10",
+  nov: "11",
+  dec: "12",
 };
 
 /**
- * Parse a natural-language date like "May 17, 2026" to ISO "2026-05-17".
- * Returns null if the input cannot be parsed.
+ * Parse a natural-language date like "May 17, 2026" or "Oct 09, 2026" to ISO
+ * "2026-05-17". Month names may be full or abbreviated. Returns null if the
+ * input cannot be parsed.
  */
 export function parseNaturalDate(dateStr: string): string | null {
-  const m = dateStr.trim().match(/^(\w+)\s+(\d{1,2}),?\s+(\d{4})$/);
+  const m = dateStr.trim().match(/^([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})$/);
   if (!m) return null;
-  const month = MONTHS[m[1]];
+  const month = MONTHS[m[1].slice(0, 3).toLowerCase()];
   if (!month) return null;
   const day = m[2].padStart(2, "0");
   return `${m[3]}-${month}-${day}`;
@@ -58,51 +59,49 @@ export function parseCents(dollarStr: string): number {
 // Transaction parsing (transactions page)
 // ---------------------------------------------------------------------------
 
-export function parseTransactionsFromDocument(
+const AMOUNT_REGEX = /^[-+]?\$[\d,]+(?:\.\d{2})?$/;
+const ORDER_ID_REGEX = /^Order #(\S+)$/;
+
+/**
+ * Read the transactions from row `fromRow` onward, plus how many rows the list
+ * holds now. The list only ever grows at the end, so a caller that remembers
+ * `rowCount` can ask for just what was appended since. The mark counts DOM rows,
+ * not parsed ones — a row that doesn't parse (or is still rendering) must not
+ * shift which rows count as new.
+ */
+export function readTransactions(
   doc: Document,
-): RawTransaction[] {
-  const results: RawTransaction[] = [];
-  let currentDate: string | null = null;
+  fromRow = 0,
+): { transactions: RawTransaction[]; rowCount: number } {
+  const rows = Array.from(doc.querySelectorAll(SELECTORS.transactionRow));
+  return {
+    transactions: rows
+      .slice(fromRow)
+      .map(parseTransactionRow)
+      .filter((t) => t !== null),
+    rowCount: rows.length,
+  };
+}
 
-  const dateContainers = doc.querySelectorAll(SELECTORS.dateContainer);
-  dateContainers.forEach((dateEl) => {
-    const dateSpan = dateEl.querySelector("span");
-    if (dateSpan) {
-      currentDate = parseNaturalDate(dateSpan.textContent?.trim() ?? "");
-    }
-    if (!currentDate) return;
-    const date = currentDate;
+/** One list row, or null when it lacks a date or an amount (not yet rendered, or
+ *  not a transaction we can use). */
+function parseTransactionRow(row: Element): RawTransaction | null {
+  // Each row is a flat run of text nodes — date, descriptor, order id, amount,
+  // status — whose order isn't relied on (a gift-card row drops the card
+  // details), so each field is found by its shape.
+  const texts = Array.from(row.querySelectorAll(SELECTORS.transactionText)).map(
+    (el) => el.textContent?.trim() ?? "",
+  );
+  const date = texts.map(parseNaturalDate).find((d) => d !== null);
+  const amountText = texts.find((t) => AMOUNT_REGEX.test(t));
+  if (!date || !amountText) return null;
 
-    const sibling = dateEl.nextElementSibling;
-    if (!sibling) return;
-
-    sibling.querySelectorAll(SELECTORS.lineItem).forEach((item) => {
-      const text = item.textContent ?? "";
-      const amountEl = item.querySelector(SELECTORS.amountSpan);
-      if (!amountEl) return;
-      const amountText = amountEl.textContent?.trim() ?? "";
-      const isRefund = /refund/i.test(text) || amountText.startsWith("+");
-      const amountCents = parseCents(amountText);
-
-      let orderId: string | null = null;
-      const orderLink = item.querySelector(SELECTORS.orderLink);
-      if (orderLink) {
-        const orderMatch = (orderLink.getAttribute("href") ?? "").match(
-          /orderID=([^&]+)/,
-        );
-        if (orderMatch) orderId = orderMatch[1];
-      }
-
-      results.push({
-        date,
-        amountCents,
-        orderId,
-        isRefund,
-      });
-    });
-  });
-
-  return results;
+  return {
+    date,
+    amountCents: parseCents(amountText),
+    orderId: texts.map((t) => t.match(ORDER_ID_REGEX)?.[1]).find(Boolean) ?? null,
+    isRefund: /refund/i.test(row.textContent ?? "") || amountText.startsWith("+"),
+  };
 }
 
 // ---------------------------------------------------------------------------

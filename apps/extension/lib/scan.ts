@@ -40,7 +40,7 @@ export function periodRange(
 
 /**
  * A saved result → a display row. The date is parsed out of the export
- * filename (`Amazon_YYYY-MM-DD_$amount.pdf`); a malformed name degrades to "—"
+ * filename (`Amazon_YYYY-MM-DD_amount.pdf`); a malformed name degrades to "—"
  * rather than throwing. The amount comes from the eligible cents.
  */
 export function savedRow(result: ExportResult): SavedRow {
@@ -66,6 +66,8 @@ export interface DoneData {
   errorCount: number;
   /** The walk signed out mid-way but still saved some receipts. */
   partial: boolean;
+  /** Amazon's bot check stopped the walk mid-way: the page that showed it. */
+  botCheckUrl?: string;
 }
 
 export function summaryToDone(summary: ExportSummary): DoneData {
@@ -87,5 +89,6 @@ export function summaryToDone(summary: ExportSummary): DoneData {
     skippedAlreadySaved,
     errorCount: summary.errors.length,
     partial: summary.signedOut && foundCount > 0,
+    botCheckUrl: summary.botCheckUrl,
   };
 }

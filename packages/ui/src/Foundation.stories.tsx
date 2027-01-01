@@ -95,7 +95,7 @@ export const Palette: Story = {
             New batch
           </div>
           <div className="tabular mt-2 font-mono text-[13px] text-ink2">
-            Amazon_2026-06-25_$54.86.pdf
+            Amazon_2026-06-25_54.86.pdf
           </div>
           <div className="tabular mt-1 font-mono text-[13px] text-ink2">
             Jun 25 · · · · · · · · $54.86

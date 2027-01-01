@@ -22,14 +22,21 @@ import { invoicePrintUrl, TRANSACTIONS_URL } from "@/retailers/amazon/selectors"
 import type { AmazonPageResult } from "@/retailers/amazon/page";
 import {
   openRetailerTab,
+  closeRetailerTab,
   awaitPageResult,
   clearBufferedPageResult,
 } from "@/background/tabs";
-import { printTabToPdf } from "@/background/print-to-pdf";
+import { printTabToPdf, withTabRendering } from "@/background/print-to-pdf";
 
 /** Pagination backstop. The date cutoff normally stops the walk first; this only
- *  guards against an unbounded loop (e.g. a pager that never reports !hasNext). */
+ *  guards against an unbounded loop (e.g. a list that never stops growing). */
 const FSA_MAX_PAGES = 60;
+
+// Pacing: the walk pauses before each step that makes Amazon load something (an
+// invoice, a scroll for more transactions), so pages are read at a browsing pace
+// instead of back-to-back. Each step waits PACE_MS plus up to PACE_JITTER_MS.
+const PACE_MS = 1_000;
+const PACE_JITTER_MS = 1_500;
 
 export const amazonAdapter: RetailerAdapter = {
   id: "amazon",
@@ -58,8 +65,11 @@ export const amazonAdapter: RetailerAdapter = {
     try {
       // Phase 1: walk the transactions list to collect the order ids in range.
       onProgress?.({ phase: "collecting" });
-      const { orderIds, signedOut } = await collectOrderIds(tabId, fromDate, toDate);
-      if (signedOut) return { ...empty, signedOut: true };
+      const { orderIds, wall } = await withTabRendering(tabId, () =>
+        collectOrderIds(tabId, fromDate, toDate, signal),
+      );
+      if (wall === "login") return { ...empty, signedOut: true };
+      if (wall === "bot-check") return { ...empty, botCheckUrl: TRANSACTIONS_URL };
       console.info(`[fsa-export] ${orderIds.length} order(s) in ${fromDate}..${toDate}`);
 
       // Phase 2: export each collected order, emitting progress once its result
@@ -86,6 +96,10 @@ export const amazonAdapter: RetailerAdapter = {
           summary.signedOut = true;
           break; // session dropped mid-walk; a re-run reads the rest
         }
+        if (result.status === "bot-check") {
+          summary.botCheckUrl = invoicePrintUrl(orderId);
+          break; // every further page would only hit it again
+        }
         if (result.status === "saved") summary.saved.push(result);
         else if (result.status === "skipped") summary.skipped.push(result);
         else summary.errors.push(result);
@@ -96,7 +110,7 @@ export const amazonAdapter: RetailerAdapter = {
       );
       return summary;
     } finally {
-      if (weOpenedTab) browser.tabs.remove(tabId).catch(() => {});
+      if (weOpenedTab) void closeRetailerTab(tabId);
     }
   },
 };
@@ -104,15 +118,22 @@ export const amazonAdapter: RetailerAdapter = {
 // ---------------------------------------------------------------------------
 // Fire-and-forget tab triggers — the content script answers with a PAGE_RESULT,
 // not a reply, so an action that navigates (and tears down the script) is fine.
+// The ones that make Amazon load something pause first (see PACE_MS); describe()
+// only re-reads the page already on screen, so it doesn't.
 // ---------------------------------------------------------------------------
 
-function navigate(tabId: number, url: string): void {
+function pace(): Promise<void> {
+  return new Promise((r) => setTimeout(r, PACE_MS + Math.random() * PACE_JITTER_MS));
+}
+async function navigate(tabId: number, url: string): Promise<void> {
+  await pace();
   browser.tabs.update(tabId, { url }).catch(() => {});
 }
 function describe(tabId: number): void {
   browser.tabs.sendMessage(tabId, { type: "DESCRIBE" }).catch(() => {});
 }
-function turnPage(tabId: number): void {
+async function turnPage(tabId: number): Promise<void> {
+  await pace();
   browser.tabs.sendMessage(tabId, { type: "NEXT_PAGE" }).catch(() => {});
 }
 
@@ -120,11 +141,12 @@ function turnPage(tabId: number): void {
 // Single-order export
 // ---------------------------------------------------------------------------
 
-/** "Amazon_2026-06-25_$54.86.pdf" — date + provider + amount, as the portal
- *  shows the filename when picking an uploaded receipt. */
+/** "Amazon_2026-06-25_54.86.pdf" — date + provider + amount, as the portal
+ *  shows the filename when picking an uploaded receipt. No "$": Fidelity rejects
+ *  document names with characters outside letters, numbers and . , - ' ! & _ ~ + ; = */
 function invoiceFilename(orderDate: string, fsaEligibleCents: number): string {
   const dollars = (fsaEligibleCents / 100).toFixed(2);
-  return `Amazon_${orderDate}_$${dollars}.pdf`;
+  return `Amazon_${orderDate}_${dollars}.pdf`;
 }
 
 /**
@@ -134,7 +156,7 @@ function invoiceFilename(orderDate: string, fsaEligibleCents: number): string {
  * structured outcome rather than throwing so the walk can tally and continue.
  */
 async function exportOrderOnTab(tabId: number, orderId: string): Promise<ExportResult> {
-  navigate(tabId, invoicePrintUrl(orderId));
+  await navigate(tabId, invoicePrintUrl(orderId));
 
   let page: AmazonPageResult;
   try {
@@ -144,6 +166,7 @@ async function exportOrderOnTab(tabId: number, orderId: string): Promise<ExportR
       tabId,
       (r) =>
         r.pageKind === "login" ||
+        r.pageKind === "bot-check" ||
         (r.pageKind === "invoice-print" && r.orderId === orderId),
     );
   } catch (e) {
@@ -151,6 +174,7 @@ async function exportOrderOnTab(tabId: number, orderId: string): Promise<ExportR
   }
 
   if (page.pageKind === "login") return { orderId, status: "login-required" };
+  if (page.pageKind === "bot-check") return { orderId, status: "bot-check" };
   if (page.pageKind !== "invoice-print") {
     return { orderId, status: "error", message: `Unexpected page: ${page.pageKind}` };
   }
@@ -173,16 +197,18 @@ async function exportOrderOnTab(tabId: number, orderId: string): Promise<ExportR
 
 /**
  * Collect unique order ids from purchase rows whose transaction date falls in
- * [fromDate, toDate]. The list is newest-first, so we page until a page's oldest
+ * [fromDate, toDate]. The list is newest-first, so we scroll until a batch's oldest
  * row predates `fromDate`. Refund rows are excluded (a refund isn't a purchase
  * to claim); note this does NOT exclude an order that was *later* refunded — see
- * the caller's caveat. Returns ids in list order (newest first).
+ * the caller's caveat. Returns ids in list order (newest first), or the `wall`
+ * (sign-in or bot check) that stopped the list from being read.
  */
 async function collectOrderIds(
   tabId: number,
   fromDate: string,
   toDate: string,
-): Promise<{ orderIds: string[]; signedOut: boolean }> {
+  signal?: AbortSignal,
+): Promise<{ orderIds: string[]; wall?: "login" | "bot-check" }> {
   const seen = new Set<string>();
   const orderIds: string[] = [];
 
@@ -192,11 +218,14 @@ async function collectOrderIds(
   let prevFingerprint: string | null = null;
 
   for (let i = 0; i < FSA_MAX_PAGES; i++) {
+    signal?.throwIfAborted();
     if (!page) {
       console.warn(`[fsa-export] pagination stopped: page ${i + 1} did not arrive in time`);
       break;
     }
-    if (page.pageKind === "login") return { orderIds, signedOut: true };
+    if (page.pageKind === "login" || page.pageKind === "bot-check") {
+      return { orderIds, wall: page.pageKind };
+    }
     if (page.pageKind !== "transactions") break;
 
     for (const t of page.transactions) {
@@ -213,14 +242,19 @@ async function collectOrderIds(
       page.transactions[0].date,
     );
     if (oldestOnPage < fromDate) break;
-    if (!page.hasNext) break;
+    // This was the last page the cap lets us read — scrolling for another would
+    // only wait on rows that are never looked at.
+    if (i === FSA_MAX_PAGES - 1) {
+      console.warn(`[fsa-export] pagination stopped: page cap (${FSA_MAX_PAGES}) at ${oldestOnPage}`);
+      break;
+    }
 
     prevFingerprint = page.fingerprint;
-    turnPage(tabId);
+    await turnPage(tabId);
     page = await awaitTransactionsPage(tabId, prevFingerprint);
   }
 
-  return { orderIds, signedOut: false };
+  return { orderIds };
 }
 
 async function awaitTransactionsPage(
@@ -232,6 +266,7 @@ async function awaitTransactionsPage(
       tabId,
       (r) =>
         r.pageKind === "login" ||
+        r.pageKind === "bot-check" ||
         (r.pageKind === "transactions" &&
           (prevFingerprint === null || r.fingerprint !== prevFingerprint)),
     );

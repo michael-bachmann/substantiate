@@ -64,8 +64,25 @@ function downloadDataUrl(url: string, filename: string): Promise<number> {
 }
 
 /**
+ * Run `fn` with the tab behaving as if it were in the foreground. Chrome doesn't
+ * deliver scroll or intersection events to a hidden tab, so Amazon's scrolling
+ * transactions list never loads past its first batch in the background tab we
+ * open. Focus emulation makes the page render as visible without taking the
+ * user's screen; it lasts only while the debugger is attached.
+ */
+export async function withTabRendering<T>(tabId: number, fn: () => Promise<T>): Promise<T> {
+  await attachDebugger(tabId);
+  try {
+    await sendCommand(tabId, "Emulation.setFocusEmulationEnabled", { enabled: true });
+    return await fn();
+  } finally {
+    await detachDebugger(tabId);
+  }
+}
+
+/**
  * Render the page currently loaded in `tabId` to a PDF and save it to the
- * browser's downloads as `filename` (e.g. "Amazon_2026-06-25_$54.86.pdf").
+ * browser's downloads as `filename` (e.g. "Amazon_2026-06-25_54.86.pdf").
  * The tab must already be fully loaded. Resolves with the download id.
  */
 export async function printTabToPdf(tabId: number, filename: string): Promise<number> {

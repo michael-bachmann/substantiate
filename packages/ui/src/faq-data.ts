@@ -8,7 +8,7 @@ export const FAQS: { q: string; a: string }[] = [
   },
   {
     q: "Where do the saved PDFs go?",
-    a: "Straight to your Downloads folder, named like Amazon_2026-06-25_$54.86.pdf — retailer, order date, and eligible amount, so they’re easy to sort and upload.",
+    a: "Straight to your Downloads folder, named like Amazon_2026-06-25_54.86.pdf — retailer, order date, and eligible amount, so they’re easy to sort and upload.",
   },
   {
     q: "Will it submit my claims?",

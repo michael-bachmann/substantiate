@@ -48,7 +48,7 @@ interface PanelProps {
 /**
  * Side-panel shell: a full-height flex column with a header shared by every
  * view and a view area. `useScan` owns the scan lifecycle and drives which
- * view renders (home → saving → done / signed-out / error).
+ * view renders (home → saving → done / signed-out / bot check / error).
  */
 export default function Panel({
   initialMode = "year",
@@ -171,6 +171,7 @@ export default function Panel({
           skippedAlreadySaved={scan.done.skippedAlreadySaved}
           errorCount={scan.done.errorCount}
           partial={scan.done.partial}
+          botCheckUrl={scan.done.botCheckUrl}
           onReset={scan.reset}
           onShowInFolder={showDownloads}
         />
@@ -182,6 +183,16 @@ export default function Panel({
           title="Sign in to Amazon"
           body="We couldn't reach your orders. Open Amazon, sign in, then try again."
           primary={{ label: "Open Amazon", href: AMAZON_ORDERS_URL }}
+          secondary={{ label: "Try again", onClick: scan.start }}
+        />
+      )}
+
+      {scan.view === "botcheck" && (
+        <ScanNotice
+          icon={<StorefrontIcon size={40} />}
+          title="Complete Amazon’s quick check"
+          body="Amazon paused to check you’re not a bot, so we couldn’t read your orders. Complete its “I am human” check, then try again."
+          primary={{ label: "Open Amazon", href: scan.done?.botCheckUrl }}
           secondary={{ label: "Try again", onClick: scan.start }}
         />
       )}
