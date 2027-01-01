@@ -21,7 +21,7 @@ const AMAZON_ORDERS_URL = "https://www.amazon.com/gp/css/order-history?ref=subst
 interface PanelProps {
   /** Storybook seeds — production mounts with the defaults. */
   initialMode?: "year" | "range";
-  initialYear?: 2026 | 2025;
+  initialYear?: number;
   initialRangeOpen?: boolean;
   /** Seed the calendar with a picked range (for stories). */
   initialRange?: DateRange;
@@ -52,7 +52,7 @@ interface PanelProps {
  */
 export default function Panel({
   initialMode = "year",
-  initialYear = 2026,
+  initialYear = new Date().getFullYear(),
   initialRangeOpen = false,
   initialRange,
   initialView = "home",
@@ -71,7 +71,7 @@ export default function Panel({
 }: PanelProps) {
   const [helpOpen, setHelpOpen] = useState(initialHelpOpen);
   const [mode, setMode] = useState<"year" | "range">(initialMode);
-  const [year, setYear] = useState<2026 | 2025>(initialYear);
+  const [year, setYear] = useState(initialYear);
   const [rangeOpen, setRangeOpen] = useState(initialRangeOpen);
   // The custom-range endpoints, as react-day-picker's DateRange. The calendar
   // owns the pick logic; picking flips `mode` to "range".
@@ -104,7 +104,7 @@ export default function Panel({
     setMode("range");
   }
 
-  function selectYear(next: 2026 | 2025) {
+  function selectYear(next: number) {
     setYear(next);
     setMode("year");
   }

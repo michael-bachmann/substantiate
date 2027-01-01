@@ -60,13 +60,13 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-// 2026 preselected, disclosure closed → "Start saving" enabled (the app default).
+// This year preselected, disclosure closed → "Start saving" enabled (the app default).
 export const Default: Story = {};
 
 // Last year chosen instead.
-export const Year2025: Story = {
-  name: "2025 selected",
-  args: { initialYear: 2025 },
+export const LastYear: Story = {
+  name: "Last year selected",
+  args: { initialYear: new Date().getFullYear() - 1 },
 };
 
 // Disclosure expanded with no range yet: a year is still selected, so the CTA

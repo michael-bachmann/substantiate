@@ -12,7 +12,7 @@ import { Calendar } from "@/components/ui/calendar";
 
 export interface HomeProps {
   mode: "year" | "range";
-  year: 2026 | 2025;
+  year: number;
   /** Whether the custom-range disclosure is expanded. */
   rangeOpen: boolean;
   /** The picked custom range, or undefined until the user selects one. */
@@ -21,7 +21,7 @@ export interface HomeProps {
   canStart: boolean;
   /** Chrome-only feature is unavailable here (Firefox) — disable Start. */
   blocked?: boolean;
-  onSelectYear: (year: 2026 | 2025) => void;
+  onSelectYear: (year: number) => void;
   onToggleRange: () => void;
   onRangeChange: (range: DateRange | undefined) => void;
   onStart: () => void;
@@ -48,6 +48,8 @@ export function Home({
   // is already complete (a tap starts over), otherwise "to". Its box gets the
   // terracotta border. Mirrors the prototype's fromBorder/toBorder logic.
   const nextEnd = !range?.from || (range.from && range.to) ? "from" : "to";
+
+  const thisYear = new Date().getFullYear();
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -84,16 +86,16 @@ export function Home({
         <Eyebrow className="mt-[18px] mb-[9px]">Period</Eyebrow>
         <div className="grid grid-cols-2 gap-2">
           <YearTile
-            year={2026}
+            year={thisYear}
             caption="this year"
-            selected={mode === "year" && year === 2026}
-            onClick={() => onSelectYear(2026)}
+            selected={mode === "year" && year === thisYear}
+            onClick={() => onSelectYear(thisYear)}
           />
           <YearTile
-            year={2025}
+            year={thisYear - 1}
             caption="last year"
-            selected={mode === "year" && year === 2025}
-            onClick={() => onSelectYear(2025)}
+            selected={mode === "year" && year === thisYear - 1}
+            onClick={() => onSelectYear(thisYear - 1)}
           />
         </div>
 
