@@ -35,7 +35,7 @@ describe("periodRange", () => {
 
 describe("savedRow", () => {
   it("parses the ISO date from the filename and formats the amount", () => {
-    expect(savedRow(saved("Amazon_2026-06-25_$54.86.pdf", 5486))).toEqual({
+    expect(savedRow(saved("Amazon_2026-06-25_54.86.pdf", 5486))).toEqual({
       date: "Jun 25, 2026",
       amount: "$54.86",
     });
@@ -68,10 +68,10 @@ describe("summaryToDone", () => {
     const summary: ExportSummary = {
       ...emptySummary,
       saved: [
-        saved("Amazon_2026-06-25_$54.86.pdf", 5486),
-        saved("Amazon_2026-06-18_$18.20.pdf", 1820),
-        saved("Amazon_2026-06-11_$129.40.pdf", 12940),
-        saved("Amazon_2026-06-02_$42.99.pdf", 4299),
+        saved("Amazon_2026-06-25_54.86.pdf", 5486),
+        saved("Amazon_2026-06-18_18.20.pdf", 1820),
+        saved("Amazon_2026-06-11_129.40.pdf", 12940),
+        saved("Amazon_2026-06-02_42.99.pdf", 4299),
       ],
       ordersConsidered: 20,
     };
@@ -96,7 +96,7 @@ describe("summaryToDone", () => {
   it("counts already-saved skips", () => {
     const done = summaryToDone({
       ...emptySummary,
-      saved: [saved("Amazon_2026-03-30_$31.25.pdf", 3125)],
+      saved: [saved("Amazon_2026-03-30_31.25.pdf", 3125)],
       skipped: [
         { orderId: "a", status: "skipped", reason: "already-saved" },
         { orderId: "b", status: "skipped", reason: "already-saved" },
@@ -109,10 +109,15 @@ describe("summaryToDone", () => {
   it("flags a partial walk that signed out after saving some", () => {
     const done = summaryToDone({
       ...emptySummary,
-      saved: [saved("Amazon_2026-01-16_$106.90.pdf", 10690)],
+      saved: [saved("Amazon_2026-01-16_106.90.pdf", 10690)],
       signedOut: true,
     });
     expect(done.partial).toBe(true);
+  });
+
+  it("carries the page that showed Amazon's bot check", () => {
+    const botCheckUrl = "https://www.amazon.com/cpe/yourpayments/transactions";
+    expect(summaryToDone({ ...emptySummary, botCheckUrl }).botCheckUrl).toBe(botCheckUrl);
   });
 
   it("counts unreadable orders so a zero result isn't mislabeled 'none eligible'", () => {

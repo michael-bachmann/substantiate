@@ -4,12 +4,12 @@ import Panel from "./Panel";
 import type { ExportResult, ExportSummary } from "@/lib/types";
 
 // A finished-walk summary for the terminal stories. `saved` filenames follow the
-// export naming (`Amazon_YYYY-MM-DD_$amount.pdf`) so the Done tape derives its
+// export naming (`Amazon_YYYY-MM-DD_amount.pdf`) so the Done tape derives its
 // dates + subtotal exactly as production would.
 const saved = (date: string, cents: number): ExportResult => ({
   orderId: date,
   status: "saved",
-  filename: `Amazon_${date}_$${(cents / 100).toFixed(2)}.pdf`,
+  filename: `Amazon_${date}_${(cents / 100).toFixed(2)}.pdf`,
   fsaEligibleCents: cents,
 });
 const doneSummary: ExportSummary = {
@@ -193,6 +193,34 @@ export const DoneErrors: Story = {
 export const SignedOut: Story = {
   name: "Signed out",
   args: { initialView: "signedout" },
+};
+
+// Amazon's "I am human" check before anything saved: the bot-check notice.
+export const BotCheck: Story = {
+  name: "Bot check",
+  args: {
+    initialView: "botcheck",
+    initialSummary: {
+      saved: [],
+      skipped: [],
+      errors: [],
+      signedOut: false,
+      botCheckUrl: "https://www.amazon.com/cpe/yourpayments/transactions",
+      ordersConsidered: 0,
+    },
+  },
+};
+
+// The check landed mid-way: the saved-so-far results plus a note linking to it.
+export const DoneBotCheck: Story = {
+  name: "Done — stopped by bot check",
+  args: {
+    initialView: "done",
+    initialSummary: {
+      ...doneSummary,
+      botCheckUrl: "https://www.amazon.com/cpe/yourpayments/transactions",
+    },
+  },
 };
 
 // A walk that failed: the error notice carrying the message.

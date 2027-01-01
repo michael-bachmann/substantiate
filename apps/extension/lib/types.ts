@@ -42,6 +42,7 @@ export type ExportResult =
   | { orderId: string; status: "saved"; filename: string; fsaEligibleCents: number }
   | { orderId: string; status: "skipped"; reason: "no-fsa-line" | "no-order-date" | "already-saved" }
   | { orderId: string; status: "login-required" }
+  | { orderId: string; status: "bot-check" }
   | { orderId: string; status: "error"; message: string };
 
 export interface ExportSummary {
@@ -50,5 +51,8 @@ export interface ExportSummary {
   errors: ExportResult[];
   /** True when the walk hit a sign-in wall — results so far are still returned. */
   signedOut: boolean;
+  /** Set when the retailer's "I am human" check stopped the walk: the page that
+   *  showed it, for the user to complete. Results so far are still returned. */
+  botCheckUrl?: string;
   ordersConsidered: number;
 }

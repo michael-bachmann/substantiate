@@ -1,5 +1,5 @@
 import type { RawTransaction } from "./scraper";
-import { AUTH_PAGE_REGEX, SELECTORS } from "./selectors";
+import { AUTH_PAGE_REGEX } from "./selectors";
 
 /**
  * What an Amazon content script reports about the page it's on, once that page
@@ -10,17 +10,22 @@ import { AUTH_PAGE_REGEX, SELECTORS } from "./selectors";
  *
  * `login` is reported for any auth/step-up page, so a sign-in wall hit mid-walk
  * surfaces as an ordinary result instead of a lost reply or a timeout.
+ *
+ * `bot-check` is reported, from any page, when Amazon served its "I am human"
+ * check instead of the page's content — the adapter stops the walk there and
+ * leaves the check for the user.
  */
 export type AmazonPageResult =
   | { pageKind: "login" }
+  | { pageKind: "bot-check" }
   | {
       pageKind: "transactions";
       /** Identifies this page's content so the adapter can tell a real page turn
        *  from a re-render of the same page. */
       fingerprint: string;
-      /** Whether a (non-disabled) next-page button exists — the adapter stops
-       *  paginating when it doesn't. */
-      hasNext: boolean;
+      /** The rows not yet reported for this tab: the whole list on the first
+       *  read, then only what each scroll appended. Empty once scrolling loads
+       *  nothing more — the adapter stops paginating then. */
       transactions: RawTransaction[];
     }
   | {
@@ -55,8 +60,8 @@ export function detectAmazonPageKind(url: string): AmazonPageKind {
   return "other";
 }
 
-/** A stable-ish signature of a transactions page's rows, used to detect that a
- *  page turn actually advanced (vs re-rendered the same page). Order-linked rows
+/** A stable-ish signature of a transactions result's rows, used to detect that a
+ *  scroll actually advanced (vs re-reported the same rows). Order-linked rows
  *  carry an orderId; fall back to date+amount for the rest. */
 export function transactionsFingerprint(transactions: RawTransaction[]): string {
   return transactions.map((t) => t.orderId ?? `${t.date}:${t.amountCents}`).join("|");
@@ -69,9 +74,4 @@ export function orderIdFromUrl(url: string): string {
   } catch {
     return "";
   }
-}
-
-/** Whether the transactions page shows an enabled next-page button. */
-export function hasNextPage(doc: Document): boolean {
-  return doc.querySelector(SELECTORS.nextPageButton) !== null;
 }

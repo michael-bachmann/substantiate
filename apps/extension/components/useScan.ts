@@ -5,7 +5,7 @@ import { periodRange, savedRow, summaryToDone, type SavedRow } from "@/lib/scan"
 import type { ExportSummary } from "@/lib/types";
 import { startScan, cancelScan, onScanProgress } from "@/lib/messaging";
 
-export type ScanView = "home" | "saving" | "done" | "signedout" | "error";
+export type ScanView = "home" | "saving" | "done" | "signedout" | "botcheck" | "error";
 export type ScanPhase = "collecting" | "exporting";
 
 interface UseScanArgs {
@@ -29,7 +29,7 @@ interface UseScanArgs {
  * Drives the side panel over the background message bus. `start()` kicks off the
  * real Amazon export walk and streams its two-phase progress into the Saving
  * view; when the walk resolves it maps the summary to a terminal view
- * (done / signed-out / error). The messaging seam is only touched on a real
+ * (done / signed-out / bot check / error). The messaging seam is only touched on a real
  * `start()`/`cancel()` — seeded state renders a static frame for stories.
  */
 export function useScan({
@@ -105,7 +105,9 @@ export function useScan({
     }
     const s = res.summary;
     setSummary(s);
-    setView(s.signedOut && s.saved.length === 0 ? "signedout" : "done");
+    if (s.saved.length > 0) setView("done");
+    else if (s.botCheckUrl) setView("botcheck");
+    else setView(s.signedOut ? "signedout" : "done");
   }
 
   function cancel() {

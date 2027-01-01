@@ -66,7 +66,7 @@ export default function Privacy() {
         <p>
           Each eligible order is rendered to a PDF and saved to your browser’s
           downloads folder, named by date and amount (for example,{" "}
-          <b>Amazon_2026-06-25_$54.86.pdf</b>). Those files live on your disk.
+          <b>Amazon_2026-06-25_54.86.pdf</b>). Those files live on your disk.
           substantiate never uploads them, and we never see them.
         </p>
 

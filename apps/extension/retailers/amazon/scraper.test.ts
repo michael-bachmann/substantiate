@@ -3,7 +3,7 @@ import { describe, expect, it, beforeEach } from "vitest";
 import {
   parseCents,
   parseNaturalDate,
-  parseTransactionsFromDocument,
+  readTransactions,
   parseInvoicePrintPage,
 } from "./scraper";
 
@@ -13,7 +13,7 @@ beforeEach(() => {
 
 describe("parseCents", () => {
   // These values become the dollar amount in the saved filename
-  // (Amazon_YYYY-MM-DD_$amount.pdf), so the parse must be exact.
+  // (Amazon_YYYY-MM-DD_amount.pdf), so the parse must be exact.
   it("parses a plain dollar string to integer cents", () => {
     expect(parseCents("$54.86")).toBe(5486);
   });
@@ -38,6 +38,10 @@ describe("parseNaturalDate", () => {
     expect(parseNaturalDate("June 25, 2026")).toBe("2026-06-25");
   });
 
+  it("parses abbreviated month names (the transactions list uses them)", () => {
+    expect(parseNaturalDate("Oct 09, 2026")).toBe("2026-10-09");
+  });
+
   it("zero-pads single-digit days and tolerates a missing comma", () => {
     expect(parseNaturalDate("May 5 2026")).toBe("2026-05-05");
   });
@@ -48,39 +52,65 @@ describe("parseNaturalDate", () => {
   });
 });
 
-describe("parseTransactionsFromDocument", () => {
-  // Mirrors the transactions list: a date container followed by its sibling
-  // block of line-item rows. An order-linked purchase and a refund row.
-  const list = () => `
-    <div class="apx-transaction-date-container"><span>June 25, 2026</span></div>
-    <div>
-      <div class="apx-transactions-line-item-component-container">
-        <a href="/gp/css/summary/edit.html?orderID=113-1234567-1234567&ref=abc">Order details</a>
-        <div class="a-text-right"><span>$54.86</span></div>
-      </div>
-      <div class="apx-transactions-line-item-component-container">
-        <span>Refund: Amazon.com</span>
-        <div class="a-text-right"><span>+$10.00</span></div>
-      </div>
-    </div>`;
+describe("readTransactions", () => {
+  // Mirrors the real list: one `transaction-link` row per transaction, flat
+  // `text` leaves inside, no date headers and no order hrefs.
+  const row = (...texts: string[]) =>
+    `<a href="#" data-testid="transaction-link"><div>${texts
+      .map((t) => `<div data-testid="text">${t}</div>`)
+      .join("")}</div></a>`;
 
-  it("reads date, cents, and orderId, and flags refund rows", () => {
-    document.body.innerHTML = list();
-    expect(parseTransactionsFromDocument(document)).toEqual([
-      { date: "2026-06-25", amountCents: 5486, orderId: "113-1234567-1234567", isRefund: false },
-      { date: "2026-06-25", amountCents: 1000, orderId: null, isRefund: true },
+  it("reads date, order id and amount from each row, in order", () => {
+    document.body.innerHTML =
+      row("Oct 24, 2026", "·", "Amazon.com", "Order #111-1111111-1111111", "-$23.80", "Pending") +
+      row("Oct 23, 2026", "·", "AMZN Mktp US", "Order #111-2222222-2222222", "-$1,215.42", "Charged");
+    expect(readTransactions(document).transactions).toEqual([
+      { date: "2026-10-24", amountCents: 2380, orderId: "111-1111111-1111111", isRefund: false },
+      { date: "2026-10-23", amountCents: 121542, orderId: "111-2222222-2222222", isRefund: false },
     ]);
   });
 
-  it("returns nothing when the date can't be parsed", () => {
-    document.body.innerHTML = `
-      <div class="apx-transaction-date-container"><span>whenever</span></div>
-      <div>
-        <div class="apx-transactions-line-item-component-container">
-          <div class="a-text-right"><span>$9.99</span></div>
-        </div>
-      </div>`;
-    expect(parseTransactionsFromDocument(document)).toEqual([]);
+  it("flags refunds by the + amount and the Refunded status", () => {
+    document.body.innerHTML = row(
+      "Oct 06, 2026", "·", "AMZN Mktp US", "Order #111-3333333-3333333", "+$19.74", "Refunded",
+    );
+    expect(readTransactions(document).transactions).toEqual([
+      { date: "2026-10-06", amountCents: 1974, orderId: "111-3333333-3333333", isRefund: true },
+    ]);
+  });
+
+  it("gives a null orderId to a row with no order, and skips rows with no date or amount", () => {
+    document.body.innerHTML =
+      row("Oct 01, 2026", "·", "Amazon Prime", "-$14.99", "Charged") +
+      row("Oct 01, 2026", "·", "Amazon.com", "Order #111-1") +
+      row("Order #111-2", "-$5.00");
+    expect(readTransactions(document).transactions).toEqual([
+      { date: "2026-10-01", amountCents: 1499, orderId: null, isRefund: false },
+    ]);
+  });
+
+  it("returns only rows past the mark, and the new row count", () => {
+    document.body.innerHTML = row("Oct 03, 2026", "Order #A", "-$1.00") + row("Oct 02, 2026", "Order #B", "-$2.00");
+    const first = readTransactions(document);
+    expect(first.rowCount).toBe(2);
+
+    document.body.innerHTML += row("Sep 30, 2026", "Order #C", "-$4.00");
+    const next = readTransactions(document, first.rowCount);
+    expect(next.rowCount).toBe(3);
+    expect(next.transactions.map((t) => t.orderId)).toEqual(["C"]);
+  });
+
+  it("counts a row that doesn't parse, so it can't shift which rows are new", () => {
+    // Row B has no amount yet. Marking by parsed rows would call the mark 2 and
+    // re-report C on the next read; marking by DOM rows keeps C reported once.
+    document.body.innerHTML =
+      row("Oct 03, 2026", "Order #A", "-$1.00") +
+      row("Oct 02, 2026", "Order #B") +
+      row("Oct 01, 2026", "Order #C", "-$3.00");
+    const first = readTransactions(document);
+    expect(first.transactions.map((t) => t.orderId)).toEqual(["A", "C"]);
+    expect(first.rowCount).toBe(3);
+    expect(readTransactions(document, first.rowCount).transactions).toEqual([]);
   });
 });
 
