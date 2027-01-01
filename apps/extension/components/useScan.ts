@@ -4,6 +4,7 @@ import { money, rangeShort } from "@/lib/format";
 import { periodRange, savedRow, summaryToDone, type SavedRow } from "@/lib/scan";
 import type { ExportSummary } from "@/lib/types";
 import { startScan, cancelScan, onScanProgress } from "@/lib/messaging";
+import { coffeeAsk, retireCoffee } from "@/lib/coffee";
 
 export type ScanView = "home" | "saving" | "done" | "signedout" | "botcheck" | "error";
 export type ScanPhase = "collecting" | "exporting";
@@ -23,6 +24,8 @@ interface UseScanArgs {
   /** Seeds the Done / signed-out views from a finished summary (stories). */
   initialSummary?: ExportSummary;
   initialError?: string;
+  /** Seeds the Done view's donation ask with a lifetime saved count (stories). */
+  initialCoffeeCount?: number;
 }
 
 /**
@@ -44,6 +47,7 @@ export function useScan({
   initialSubtotalCents = 0,
   initialSummary,
   initialError = "",
+  initialCoffeeCount,
 }: UseScanArgs) {
   const [view, setView] = useState<ScanView>(initialView);
   const [phase, setPhase] = useState<ScanPhase>(initialPhase);
@@ -53,6 +57,8 @@ export function useScan({
   const [subtotalCents, setSubtotalCents] = useState(initialSubtotalCents);
   const [summary, setSummary] = useState<ExportSummary | null>(initialSummary ?? null);
   const [errorMessage, setErrorMessage] = useState(initialError);
+  // Lifetime saved count to show in the donation ask; null keeps it hidden.
+  const [coffeeCount, setCoffeeCount] = useState<number | null>(initialCoffeeCount ?? null);
 
   // A monotonic run token guards against a superseded run's async work landing on
   // a newer one. `start()` captures an id; the progress callback and the post-await
@@ -71,6 +77,7 @@ export function useScan({
     setSubtotalCents(0);
     setIndex(0);
     setTotal(0);
+    setCoffeeCount(null);
     setPhase("collecting");
     setView("saving");
 
@@ -108,6 +115,9 @@ export function useScan({
     if (s.saved.length > 0) setView("done");
     else if (s.botCheckUrl) setView("botcheck");
     else setView(s.signedOut ? "signedout" : "done");
+
+    const count = await coffeeAsk("amazon", s);
+    if (id === runRef.current) setCoffeeCount(count);
   }
 
   function cancel() {
@@ -118,6 +128,15 @@ export function useScan({
 
   function reset() {
     setView("home");
+  }
+
+  function dismissCoffee() {
+    setCoffeeCount(null);
+  }
+
+  function openCoffee() {
+    void retireCoffee();
+    dismissCoffee();
   }
 
   const yearMode = mode === "year";
@@ -141,6 +160,9 @@ export function useScan({
     subtotalStr: money(subtotalCents / 100),
     // Done (folded from the finished summary)
     done: summary ? summaryToDone(summary) : null,
+    coffeeCount,
+    dismissCoffee,
+    openCoffee, // the Ko-fi link was clicked — never ask again
     // Error
     errorMessage,
   };

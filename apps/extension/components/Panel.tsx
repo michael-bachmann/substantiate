@@ -35,6 +35,7 @@ interface PanelProps {
   initialSubtotalCents?: number;
   initialSummary?: ExportSummary;
   initialError?: string;
+  initialCoffeeCount?: number;
   /** Seed the Help overlay open + its disclosures (stories). */
   initialHelpOpen?: boolean;
   initialReqOpen?: boolean;
@@ -63,6 +64,7 @@ export default function Panel({
   initialSubtotalCents = 0,
   initialSummary,
   initialError = "",
+  initialCoffeeCount,
   initialHelpOpen = false,
   initialReqOpen = false,
   initialBugOpen = false,
@@ -89,6 +91,7 @@ export default function Panel({
     initialSubtotalCents,
     initialSummary,
     initialError,
+    initialCoffeeCount,
   });
 
   // Year mode is always a valid period; a custom range needs both ends.
@@ -172,6 +175,9 @@ export default function Panel({
           errorCount={scan.done.errorCount}
           partial={scan.done.partial}
           botCheckUrl={scan.done.botCheckUrl}
+          coffeeCount={scan.coffeeCount}
+          onDismissCoffee={scan.dismissCoffee}
+          onCoffeeClick={scan.openCoffee}
           onReset={scan.reset}
           onShowInFolder={showDownloads}
         />

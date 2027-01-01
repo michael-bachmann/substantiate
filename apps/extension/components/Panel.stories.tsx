@@ -154,6 +154,12 @@ export const DoneAll: Story = {
   args: { initialView: "done", initialSummary: doneSummary },
 };
 
+// Done, with the donation ask a clean scan earns at 10+ lifetime receipts.
+export const DoneCoffee: Story = {
+  name: "Done — with donation ask",
+  args: { initialView: "done", initialSummary: doneSummary, initialCoffeeCount: 45 },
+};
+
 // Done, zero-found: a clean walk that turned up nothing eligible — the calm
 // empty state instead of the receipt tape.
 export const DoneZero: Story = {
